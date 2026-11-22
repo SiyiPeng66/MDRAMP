@@ -19,7 +19,7 @@
     "val_pairs.csv": "fef81995033acc057f929d69522d7612729bae3467a54a9e07263e332dcd8878"
   },
   "prott5_provenance": {
-    "path": "/Users/billy/PengSiyi/Workstation_Project1/MDRAMP/MDRAMP/outputs/public_tpeppro_embeddings/manifest.json",
+    "path": "../public_tpeppro_embeddings/manifest.json",
     "sha256": "6004d6e8b755e1f7394518ad562644cc62e5a89058b1aedf6e1694908e10b4f4"
   },
   "retained_rows": 9838,
@@ -28,11 +28,11 @@
   "semantics": "Curated explicit positives plus operational background screened to finite teacher score <0.8, not experimentally verified nonbinding.",
   "source_inputs": {
     "all_pairs": {
-      "path": "/Users/billy/PengSiyi/Workstation_Project1/MDRAMP/MDRAMP/outputs/public_pairs/all_pairs.csv",
+      "path": "../public_pairs/all_pairs.csv",
       "sha256": "ede01ee1b3d70e80af2d611cb625570c05b485f7cc5aa653272a5a0b2f5152f5"
     },
     "public_manifest": {
-      "path": "/Users/billy/PengSiyi/Workstation_Project1/MDRAMP/MDRAMP/outputs/public_pairs/manifest.json",
+      "path": "../public_pairs/manifest.json",
       "sha256": "e0f721b6622f313290a138cad9f71c28aeb5ecbb0d39891c4c4ff860cc8c5abe"
     },
     "scores": {
@@ -40,7 +40,7 @@
       "sha256": "dca70f3650fc7034e5e29241e6e456ace79e460d5b7ca8ef641399dfb00c7bf8"
     },
     "teacher_manifest": {
-      "path": "/Users/billy/PengSiyi/Workstation_Project1/MDRAMP/MDRAMP/outputs/public_tpeppro_scores/manifest.json",
+      "path": "../public_tpeppro_scores/manifest.json",
       "sha256": "dafbf7bb4a282ba47a9c478dfe75510bf321e5402b99984b981b83c0f8e94fa7"
     },
     "weights": {
@@ -64,7 +64,7 @@
     }
   },
   "structures_provenance": {
-    "path": "/Users/billy/PengSiyi/Workstation_Project1/MDRAMP/MDRAMP/outputs/public_tpeppro_structures_v2/manifest.json",
+    "path": "../public_tpeppro_structures_v2/manifest.json",
     "sha256": "d1bb1bceedcf9ff3c132ea4b758a0f60f3ed84cebc062a1f5a6fbee6136f045e"
   },
   "teacher_screening": {

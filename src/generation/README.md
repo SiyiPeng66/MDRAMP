@@ -21,7 +21,7 @@ The perturbation count is explicit because V6 does not prescribe it. Conditional
 
 ## Audited generation and conditional workflow
 
-The runnable public conditional pipeline is `configs/public/conditional_generator_workflow.yaml`: public reconstruction pairs → validation-selected conditional SFT → 200 parent-conditioned proposals. AMP-LO0 is `LRKKWLRFLLKFM` (R3, source ID `pep-52`). The workflow's sampled checkpoint is supervised, so its proposals are **not** reported as RL-optimized or experimentally improved. Run it through the repository's `main.py workflow` entry point. It preserves the completed unconditional checkpoint.
+The runnable public conditional pipeline is `configs/public/conditional_generator_workflow.yaml`: public reconstruction pairs → validation-selected conditional SFT → 200 parent-conditioned proposals. The workflow's sampled checkpoint is supervised, so its proposals are **not** reported as RL-optimized or experimentally improved. Run it through the repository's `main.py workflow` entry point. It preserves the completed unconditional checkpoint.
 
 `sample` writes every proposal with `eligible`, `eligibility_reason`, `duplicate_proposal`, and `candidate_pool_member`, plus a hashed `.manifest.json`. Add `--eligible-output eligible.csv` to save only unique eligible proposals. Eligibility requires `--reference-sequences`; without it proposals are explicitly unassessed and cannot enter a final candidate pool. Set-level diversity and ranking remain separate selection stages. Conditional eligibility additionally requires a registered family and either a typed reference CSV (`split` column) or `--protected-sequences`. Independent `test`/`challenge` sequences are never exempted, even if they also occur in the family file.
 

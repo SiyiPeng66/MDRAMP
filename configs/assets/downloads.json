@@ -1,71 +1,103 @@
 {
   "models": {
     "repo_id": "BillyLiang/MDRAMP",
-    "revision": "e37dd0fe409a2dc2364eba45b1257d37fca95c89",
+    "revision": "77ac0e6e38b4afcf133b83c4ddf27c02af94c217",
     "files": {
-      "models.json": {
-        "size": 107,
-        "sha256": "901938bf92765ddd7debe9c76c77286fa083ceb136a851a8134dabf4d5bf25fc"
+      "BaseModel/generator.pt": {
+        "size": 12810939,
+        "sha256": "df4cb1d5afda4538f058025191e572768c2c0b34c190000a37d7ae92bfc8781d"
       },
-      "shared/panel_manifest.json": {
-        "size": 12356,
-        "sha256": "57308146d8b7876f30ac398f3792539ab8070335bf38fcaa54ef9dca43660abe"
-      },
-      "shared/target_affinity.pt": {
-        "size": 25318045,
-        "sha256": "2358cc73fc303f159b49403d5043f1423519c63e72275f47297c32f2c50f33ef"
-      },
-      "shared/target_embedding_metadata.csv": {
-        "size": 249963,
-        "sha256": "a820c65168c131e7d3a5cbfb95a18313cecf6d6c2aa58d1cd7d23819e79bccf0"
-      },
-      "shared/amp_prior.pt": {
-        "size": 606028077,
-        "sha256": "b8370a712fb9aa58ec8ceed977e97d93de690bb64bfa1813ddc89a64e3371fa2"
-      },
-      "shared/target_embeddings.npz": {
-        "size": 3533088,
-        "sha256": "0973848d9ea1b8dce9aad11f239b038ba35021b8f66926495ed20639c9ed3773"
-      },
-      "shared/membrane.pt": {
-        "size": 21644853,
-        "sha256": "e32a1b0d20fe673effd066a33664a70b8beb8733c619209a27a6efe5f6d40282"
-      },
-      "shared/scaler.json": {
-        "size": 2280,
-        "sha256": "bdda5afdd8b73d33a7d753beed69720907d7083fa7814b37dd795b53264f73de"
-      },
-      "FinalModel/model.pt": {
-        "size": 143433,
-        "sha256": "d6223b35b29dbbcfebd61117741570eaa3e96eda19db4bdab39050ff22a0a963"
-      },
-      "FinalModel/scorer.json": {
-        "size": 545,
-        "sha256": "6c161a35df0d2ad037d7c84a90bf0351e08f3232b8aa7315048e78520cf9c5a6"
-      },
-      "FinalModel/generator.pt": {
-        "size": 12813831,
-        "sha256": "658c8139aee8034aac097b8be72c0717d3aba8ed487a008b5cbda9d17524e196"
-      },
-      "FinalModel/validation.json": {
-        "size": 850,
-        "sha256": "87d882f7699963602f6968e6c377e08b6a2c9cd9a7d850e68ef43fe72637930b"
-      },
-      "FinalModel/manifest.json": {
-        "size": 2623,
-        "sha256": "ad7f535ca2943765772f4972b8c70b714040e75f9d1c1a4f2db2c45cc26b8483"
+      "BaseModel/manifest.json": {
+        "size": 1019,
+        "sha256": "d14d4c6c437dbf4abf10edecc208cd102e102b579db3497ef617c6f600900116"
       },
       "BaseModel/scorer.json": {
         "size": 473,
         "sha256": "23c4491871ff4e728065ccc00121d6531fd4afc6709c6c88ec0709c6a7cbc681"
       },
-      "BaseModel/generator.pt": {
-        "size": 12811463,
-        "sha256": "350384e6f1cb28fa6155b2c48802b3643694ad2f51fa257b43be1f91949048e0"
+      "FinalModel/amp_prior.pt": {
+        "size": 606016893,
+        "sha256": "cf07180a751d3950462250a9f791aaad038661e826ef23f6164b6528de6eee67"
       },
-      "BaseModel/manifest.json": {
-        "size": 354,
-        "sha256": "429dada3e4517097e4db8ab416e9a6e3388de2c501ec4033c89bfac1e1cefb05"
+      "FinalModel/generator.pt": {
+        "size": 12811131,
+        "sha256": "324dfdcf4172b18b3a86bb7d970cd58c7f7054a506945784e65b459dc8232aeb"
+      },
+      "FinalModel/manifest.json": {
+        "size": 1110,
+        "sha256": "b92b61268014a0fb6826e27000b9a93c8170f89439e07a677d1129cae886eab3"
+      },
+      "FinalModel/model.pt": {
+        "size": 133513,
+        "sha256": "505a2cbe9f1ea920f52ffe4ccc1ab117df4df15d0011bd101b4ac7c81807e660"
+      },
+      "FinalModel/panel_manifest.json": {
+        "size": 3639,
+        "sha256": "2f0b4276c5cd7c23f9b0f54c25a3a08d895d0c948317b1b47f9f4f09b7b2668a"
+      },
+      "FinalModel/scorer.json": {
+        "size": 527,
+        "sha256": "7191067fb32559c95dec449ded3ed919e7aaf52e16832a1f04e37c595d0377d1"
+      },
+      "FinalModel/target_affinity.pt": {
+        "size": 25311907,
+        "sha256": "b278b7e27e36ab39c337d6b457710d887b219a66719be738a77c4c16e1958787"
+      },
+      "FinalModel/target_embedding_metadata.csv": {
+        "size": 76783,
+        "sha256": "ba32437e50edb9dec04f601964328f31d4181bd732e7a9c4e24bbe23fc89fe87"
+      },
+      "FinalModel/target_embeddings.npz": {
+        "size": 923375,
+        "sha256": "50951bb7f6985cdb3fc5d6470936476ccf6316b0f2c8bd269336b9f3886bbf69"
+      },
+      "FinalModel/validation.json": {
+        "size": 629,
+        "sha256": "1c21d8de98f8fbec9fcedf3fc005504b50fa4239556eafd65fd8d2b03fe47e62"
+      },
+      "README.md": {
+        "size": 2989,
+        "sha256": "ffc57142d791e141ff7974db06ace1e4fea01b04e10c9d9c3d1a9c54d0a3cd0c"
+      },
+      "external_assets.json": {
+        "size": 266,
+        "sha256": "0a380ef9f1346e5b2b7c604c0c336899da7169b573127b8781683fff3f712002"
+      },
+      "models.json": {
+        "size": 107,
+        "sha256": "901938bf92765ddd7debe9c76c77286fa083ceb136a851a8134dabf4d5bf25fc"
+      },
+      "shared/amp_prior.pt": {
+        "size": 606016637,
+        "sha256": "ed7b6edd560c32d4748883a925ab9d87c5c02835a1550d8b02efc12fb9277f5e"
+      },
+      "shared/membrane.pt": {
+        "size": 21633461,
+        "sha256": "9d0ddf7fac5d1c14760bc9c92e46141551f01c4fed41f2305ef689f308ede64c"
+      },
+      "shared/panel_manifest.json": {
+        "size": 10081,
+        "sha256": "b672d098188d93116bd68d49f81c74e02b8b20f63ea0017b6aa77e0cc047efba"
+      },
+      "shared/scaler.json": {
+        "size": 2280,
+        "sha256": "bdda5afdd8b73d33a7d753beed69720907d7083fa7814b37dd795b53264f73de"
+      },
+      "shared/target_affinity.pt": {
+        "size": 25311651,
+        "sha256": "bf746366fd1b2687efb43d935378b1369dfbd2eec0ab8b68204cd2bcc28e57eb"
+      },
+      "shared/target_embedding_metadata.csv": {
+        "size": 249963,
+        "sha256": "a820c65168c131e7d3a5cbfb95a18313cecf6d6c2aa58d1cd7d23819e79bccf0"
+      },
+      "shared/target_embeddings.npz": {
+        "size": 3533088,
+        "sha256": "0973848d9ea1b8dce9aad11f239b038ba35021b8f66926495ed20639c9ed3773"
+      },
+      "checksums.json": {
+        "size": 3159,
+        "sha256": "1d1b7bc37daa1e5ca2c8973543a62a88a74aa3027d2d3b3275fa5d0cce781f0d"
       }
     }
   },

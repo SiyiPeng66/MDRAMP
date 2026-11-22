@@ -16,6 +16,10 @@ python main.py --help
 
 首次使用会自动从 [MDRAMP](https://huggingface.co/BillyLiang/MDRAMP) 和 [ESM3](https://huggingface.co/biohub/esm3-sm-open-v1) 下载模型。
 
+从旧版本升级时，首次运行前请将 `MDRAMP_ASSETS` 指向新目录。此前校准的自定义模型仍可使用原资产目录。
+
+FinalModel 使用 [DEG162 蛋白面板](data/protein_panel/README.md) 对肽评分。MIC 预测头及部分专家分数采用偏好校准，预测 MIC 与 `R_t` 均为模型输出。BaseModel 沿用原有的 575 蛋白面板。
+
 ## 快速开始
 
 ```bash
@@ -115,26 +119,36 @@ Test1,FLRRLVKWLKKM
 
 ### 候选生成：`generate`
 
-从预训练生成器采样，经筛选、去重并通过 `--exclude FILE` 排除所提供的已测序列后，按所选模型的综合评分 `R_t` 排序。无需输入文件。
+从预训练生成器采样，经筛选、去重并通过 `--exclude FILE` 排除所提供的已测序列后，按所选模型预测的 MIC 从低到高排序。无需输入文件。
 
 ```bash
 python main.py generate --count 100 --details --output-dir runs/candidates
 ```
 
+默认只生成 13 aa 的序列。也可指定其他固定长度或长度范围，两端均包含在内，允许范围为 10–50 aa：
+
+```bash
+python main.py generate --count 100 --min-length 12 --max-length 15
+```
+
+只有预测 MIC **小于或等于 64 μg/mL** 的候选参与排序。可用 `--max-mic` 修改阈值；数量不足时继续采样至 `--max-proposals`，不会放宽阈值。
+
 | 参数 | 默认值 | 原理与作用 | 取值范围 | 调整效果 |
 |---|---|---|---|---|
-| `--model MODEL` | `FinalModel` | 加载模型包中的生成器 | /| /|
-| `--count N` | `100` | 从合格候选池中按 `R_t` 降序返回前 N 条。 | 整数，`N ≥ 1`，且不超过 `max-proposals`。 | / |
-| `--pool-multiplier N` | `3` | 将目标合格候选池大小设为 `count × N`，再从中选出 `count` 条。 | 整数，`N ≥ 1`；采样受 `max-proposals` 限制。 | 增大可扩大排序选择范围，通常增加计算量|
-| `--temperature X` | `1.0` | 每一步将生成器 logits 除以 X，再转换为采样概率。 |`X > 0`。 | 越大，概率分布越平坦，通常更多样、更随机，也可能增加不合格序列；越小，越偏向高概率氨基酸，通常更集中、易重复。`1` 保持原始 logits 尺度。 |
-| `--top-p X` | `0.95` | 每一步保留按概率从高到低累计达到 X 的最小词元集合，再从中采样。 | `0 < X ≤ 1`。 | 越大，允许更多低概率选择，通常增加多样性；越小，采样更集中、可能更易重复。|
-| `--details` | 关闭 | 将专家分数及综合分数 `R_t` 另存为 `details.csv`。 | /| / |
+| `--model MODEL` | `FinalModel` | 加载模型包中的生成器，并按该模型的预测 MIC 排序。 | `FinalModel` 或已校准模型的 `.pt`/`scorer.json` 路径；未经校准的 BaseModel 不可用于此命令。 | 更换模型可能改变生成序列、MIC 和排名；仅更换 MIC 预测头时，主要改变评分与筛选结果。 |
+| `--count N` | `100` | 返回预测 MIC 最低的 N 条，按 MIC 升序编号。全精度 MIC 相同时按序列字母顺序排列。 | 整数，`N ≥ 1`，且不超过 `max-proposals`。 | 增大返回数量，同时按比例扩大目标候选池，通常增加采样与评分耗时；不代表平均活性更高。 |
+| `--pool-multiplier N` | `3` | 将目标合格候选池大小设为 `count × N`，再从中选出 `count` 条。 | 整数，`N ≥ 1`；采样受 `max-proposals` 限制。 | 增大可扩大排序选择范围，通常增加计算量；最终得分不保证单调提高。达到候选池目标时停止采样，批次可能使实际数量略超目标。 |
+| `--max-proposals N` | `20000` | 限制过滤和去重之前允许采样的序列总数。 | 整数，`N ≥ count`。 | 增大可在重复或不合格序列较多时提高凑足候选的机会，但可能延长运行；已达到目标候选池时不会继续用满额度。 |
+| `--temperature X` | `1.0` | 每一步将生成器 logits 除以 X，再转换为采样概率。 | 有限实数，`X > 0`。 | 越大，概率分布越平坦，通常更多样、更随机，也可能增加不合格序列；越小，越偏向高概率氨基酸，通常更集中、易重复。`1` 保持原始 logits 尺度。 |
+| `--top-p X` | `0.95` | 每一步保留按概率从高到低累计达到 X 的最小词元集合，再从中采样。 | 实数，`0 < X ≤ 1`。 | 越大，允许更多低概率选择，通常增加多样性；越小，采样更集中、可能更易重复。`1` 不进行概率尾部截断，序列长度和词元限制仍生效。 |
+| `--exclude FILE` | 不设置 | 精确排除文件中列出的序列。 | FASTA、CSV、TSV 或 XLSX；表格含 `sequence` 列。 | 提供更多排除序列会缩小可用候选范围，可能需要增大采样上限；不自动排除相似序列。 |
+| `--details` | 关闭 | 将专家分数及综合分数 `R_t` 另存为 `details.csv`。 | 开关参数，无需赋值。 | 开启后增加输出字段，不改变生成、MIC 或排序。 |
 
-例如，`--count 100 --pool-multiplier 3` 表示目标是先收集 300 条合格且不重复的序列，再返回得分最高的 100 条。若达到采样上限时只有 100–299 条合格序列，仍返回其中前 100 条；不足 100 条则报错。
+例如，`--count 100 --pool-multiplier 3` 表示目标是先收集 300 条合格且不重复的序列，再返回预测 MIC 最低的 100 条。若达到采样上限时只有 100–299 条合格序列，仍返回其中前 100 条；不足 100 条则报错。
 
-温度和 `top-p` 共同控制采样：先用温度调整概率，再执行 `top-p` 截断。
+温度和 `top-p` 共同控制采样：先用温度调整概率，再执行 `top-p` 截断。提高多样性不等于提高抗菌活性，最终结果仍需模型评分和实验确认。
 
-**输出：** `candidates.csv`（`rank`、`id`、`sequence`、`predicted_mic`，MIC 单位 μg/mL）、`candidates.fasta` 和 `run.json`。
+**输出：** `candidates.csv`（`rank`、`id`、`sequence`、`predicted_mic`、`R_t`，MIC 单位 μg/mL）、`candidates.fasta` 和 `run.json`。合格候选不足时，可增加 `--max-proposals`。
 
 使用 NVIDIA GPU 时，先按 [PyTorch 安装说明](https://pytorch.org/get-started/locally/)在 Conda 环境中安装与驱动匹配的 CUDA 版本，再执行：
 

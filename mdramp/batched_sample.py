@@ -11,17 +11,21 @@ from src.utils.hash import sha256_file
 from mdramp.panel_probes import make_identity
 
 
-def draw(model,count,device,batch_size,top_p,temperature):
+from mdramp.generation_length import add_length_options, validate_lengths
+
+
+def draw(model,count,device,batch_size,top_p,temperature,*,min_length=13,max_length=13):
+    validate_lengths(min_length, max_length)
     from src.generation.policy import BOS,EOS,PAD
     output=[];model.eval()
     with torch.inference_mode():
         for offset in range(0,count,batch_size):
             n=min(batch_size,count-offset);tokens=[[BOS] for _ in range(n)];finished=[False]*n;residues=[[] for _ in range(n)]
-            for length in range(51):
+            for length in range(max_length + 1):
                 width=max(map(len,tokens));matrix=torch.full((n,width),PAD,dtype=torch.long,device=device)
                 for i,row in enumerate(tokens):matrix[i,:len(row)]=torch.tensor(row,device=device)
                 logits=model(matrix);last=torch.tensor([len(row)-1 for row in tokens],device=device);next_logits=logits[torch.arange(n,device=device),last]/temperature
-                allowed=torch.zeros_like(next_logits,dtype=torch.bool);allowed[:,:20]=length<50;allowed[:,EOS]=length>=10
+                allowed=torch.zeros_like(next_logits,dtype=torch.bool);allowed[:,:20]=length<max_length;allowed[:,EOS]=length>=min_length
                 next_logits=next_logits.masked_fill(~allowed,-torch.inf)
                 sorted_logits,indices=next_logits.sort(descending=True);prob=sorted_logits.softmax(-1);remove=prob.cumsum(-1)-prob>=top_p
                 filtered=next_logits.scatter(1,indices,sorted_logits.masked_fill(remove,-torch.inf))
@@ -40,7 +44,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for k in ['checkpoint','reference-sequences','protected-sequences','output','eligible-output']:p.add_argument('--'+k,required=True)
     p.add_argument('--count',type=int,required=True);p.add_argument('--seed',type=int,required=True);p.add_argument('--batch-size',type=int,default=64);p.add_argument('--threads',type=int,default=2);p.add_argument('--device',default='cpu');p.add_argument('--top-p',type=float,default=.95);p.add_argument('--temperature',type=float,default=1.)
+    add_length_options(p)
     a=p.parse_args()
+    validate_lengths(a.min_length, a.max_length)
     a.parent=None;a.parent_family=None
     if min(a.count,a.batch_size,a.threads)<1 or not 0<a.top_p<=1 or a.temperature<=0:raise ValueError('Invalid sampling arguments')
     torch.manual_seed(a.seed);torch.set_num_threads(a.threads);model,checkpoint=load(a.checkpoint,a.device)
@@ -49,7 +55,7 @@ def main():
     for seq in references:by_length.setdefault(len(seq),[]).append(seq)
     source_paths=[a.checkpoint,a.reference_sequences,a.protected_sequences,__file__,Path(__file__).resolve().parents[1]/'src/generation/policy.py',Path(__file__).resolve().parents[1]/'src/selection/filters.py',Path(__file__).resolve().parents[1]/'mdramp/panel_probes.py']
     hashes={str(Path(x).resolve()):sha256_file(x) for x in source_paths};identity=make_identity()
-    sequences=draw(model,a.count,a.device,a.batch_size,a.top_p,a.temperature);seen=set();rows=[]
+    sequences=draw(model,a.count,a.device,a.batch_size,a.top_p,a.temperature,min_length=a.min_length,max_length=a.max_length);seen=set();rows=[]
     for i,seq in enumerate(sequences):
         reason='';eligible,reason=passes_guardrails(seq)
         if eligible:

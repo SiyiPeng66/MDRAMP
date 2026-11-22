@@ -19,6 +19,9 @@ def parser():
    q.add_argument('--epochs',type=int,default=100);q.add_argument('--learning-rate',type=float,default=1e-4);q.add_argument('--batch-size',type=int,default=32)
   if name=='calibrate':q.set_defaults(mic_divisor=1.);q.add_argument('--update-final',action='store_true')
   if name=='generate':
+   from mdramp.generation_length import add_length_options
+   add_length_options(q)
+   q.add_argument('--max-mic',type=float,default=64.,help='Inclusive upper limit for predicted MIC (μg/mL; default: 64)')
    q.add_argument('--exclude',help='Optional FASTA or table of previously tested sequences')
    q.add_argument('--count',type=int,default=100);q.add_argument('--pool-multiplier',type=int,default=3);q.add_argument('--max-proposals',type=int,default=20000);q.add_argument('--temperature',type=float,default=1.);q.add_argument('--top-p',type=float,default=.95)
  return p
@@ -39,8 +42,11 @@ def write_run(out,a,hashes,**extra):
 def run_generate(a):
  from src.generation.cli import load
  from mdramp.batched_sample import draw
+ from mdramp.generation_length import validate_lengths
  from src.selection.filters import passes_guardrails
  from mdramp.release_runtime import load_runtime
+ validate_lengths(a.min_length,a.max_length)
+ if not math.isfinite(a.max_mic) or a.max_mic<=0:raise ValueError('--max-mic must be finite and positive')
  bundle=resolve_model(a.model)
  if not bundle['checkpoint']:raise ValueError('Calibrate BaseModel before MIC-ranked generation')
  if a.count<1 or a.pool_multiplier<1 or a.max_proposals<a.count or not 0<a.top_p<=1 or not math.isfinite(a.temperature) or a.temperature<=0:raise ValueError('Invalid generation settings')
@@ -48,24 +54,28 @@ def run_generate(a):
  if not generator.is_file():raise FileNotFoundError(f'Model generator asset missing: {generator}')
  model,ckpt=load(generator,getattr(a,'device','cpu'))
  if ckpt.get('conditional'):raise ValueError('Expected unconditional generator')
- known=set(read_sequences(a.exclude).sequence) if getattr(a,'exclude',None) else set();seen=set();selected=[];attempts=0
+ known=set(read_sequences(a.exclude).sequence) if getattr(a,'exclude',None) else set();seen=set();accepted=0;scored=0;attempts=0;chunks=[]
  with fresh_output(a.output_dir) as out:
-  while len(selected)<a.count*a.pool_multiplier and attempts<a.max_proposals:
-   proposals=draw(model,min(64,a.max_proposals-attempts),getattr(a,'device','cpu'),64,a.top_p,a.temperature);attempts+=len(proposals)
+  bundle['config']['device']=getattr(a,'device','cpu');runtime=load_runtime(bundle)
+  while accepted<a.count*a.pool_multiplier and attempts<a.max_proposals:
+   proposals=draw(model,min(64,a.max_proposals-attempts),getattr(a,'device','cpu'),64,a.top_p,a.temperature,min_length=a.min_length,max_length=a.max_length)
+   attempts+=len(proposals);selected=[]
    for s in proposals:
     if s not in seen and s not in known and passes_guardrails(s)[0]:selected.append(s)
     seen.add(s)
-   if attempts%512==0:print(f'Generated {len(selected)} eligible unique candidates',flush=True)
-  if len(selected)<a.count:raise ValueError(f'Only {len(selected)} eligible sequences from {attempts} proposals; increase --max-proposals')
-  del model
-  if getattr(a,'device','cpu')=='cuda':torch.cuda.empty_cache()
-  bundle['config']['device']=getattr(a,'device','cpu');runtime=load_runtime(bundle);chunks=[]
-  for start in range(0,len(selected),32):
-   seq=selected[start:start+32];f=pd.DataFrame({'id':[f'candidate_{start+i+1:05}' for i in range(len(seq))],'sequence':seq});chunks.append(runtime.predict(f))
-  result=pd.concat(chunks).sort_values(['R_t','sequence'],ascending=[False,True]).head(a.count).copy();result.insert(0,'rank',range(1,len(result)+1))
-  result[['rank','id','sequence','predicted_mic']].to_csv(out/'candidates.csv',index=False);(out/'candidates.fasta').write_text(''.join(f'>{r.id}\n{r.sequence}\n' for r in result.itertuples()))
+   for start in range(0,len(selected),32):
+    seq=selected[start:start+32]
+    f=pd.DataFrame({'id':[f'candidate_{scored+i+1:05}' for i in range(len(seq))],'sequence':seq})
+    scored+=len(seq);pred=runtime.predict(f)
+    passing=pred.loc[(pred.predicted_mic>0)&(pred.predicted_mic<=a.max_mic)&pred.R_t.map(math.isfinite)]
+    if len(passing):chunks.append(passing);accepted+=len(passing)
+   if attempts%512==0:print(f'{accepted} unique candidates at or below MIC {a.max_mic:g}',flush=True)
+  if accepted<a.count:raise ValueError(f'Only {accepted} eligible sequences with predicted MIC <= {a.max_mic:g} from {attempts} proposals; increase --max-proposals')
+  result=pd.concat(chunks).sort_values(['predicted_mic','sequence']).head(a.count).copy()
+  result.insert(0,'rank',range(1,len(result)+1))
+  result[['rank','id','sequence','predicted_mic','R_t']].to_csv(out/'candidates.csv',index=False);(out/'candidates.fasta').write_text(''.join(f'>{r.id}\n{r.sequence}\n' for r in result.itertuples()))
   if a.details:result.to_csv(out/'details.csv',index=False)
-  runtime.verify();write_run(out,a,runtime.hashes,proposals=attempts,eligible_pool=len(selected),generator=str(generator),method='Autoregressive sampling; physicochemical filtering; exact previous-sequence exclusion; FinalModel reranking. Not a new RL training run or safety certification.')
+  runtime.verify();write_run(out,a,runtime.hashes,proposals=attempts,scored=scored,eligible_pool=accepted,generator=str(generator),method='Autoregressive sampling; physicochemical filtering; exact previous-sequence exclusion; FinalModel reranking. Not a new RL training run or safety certification.')
 
 def main(argv=None):
  a=parser().parse_args(argv)

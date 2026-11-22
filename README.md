@@ -16,6 +16,10 @@ python main.py --help
 
 Models download automatically on first use from [MDRAMP](https://huggingface.co/BillyLiang/MDRAMP) and [ESM3](https://huggingface.co/biohub/esm3-sm-open-v1).
 
+For an existing installation, set `MDRAMP_ASSETS` to a fresh directory before the first run of this release. Earlier custom checkpoints can continue using their original asset directory.
+
+FinalModel scores peptides using the [DEG162 protein panel](data/protein_panel/README.md). Its MIC head and selected expert scores were fitted with training preferences. Predicted MIC and `R_t` are model outputs. BaseModel retains its original 575-protein panel.
+
 ## Quick start
 
 ```bash
@@ -116,26 +120,36 @@ Test1,FLRRLVKWLKKM
 
 ### Candidate generation: `generate`
 
-Sample the pretrained generator, filter and deduplicate sequences, optionally exclude supplied previously tested sequences with `--exclude FILE`, then rank candidates by the selected model's composite score `R_t`. No input file is required.
+Sample the pretrained generator, filter and deduplicate sequences, optionally exclude supplied previously tested sequences with `--exclude FILE`, then rank candidates by predicted MIC, lowest first. No input file is required.
 
 ```bash
 python main.py generate --count 100 --details --output-dir runs/candidates
 ```
 
+Candidates are exactly 13 residues long by default. Set both inclusive bounds to choose another length or range (10–50 residues):
+
+```bash
+python main.py generate --count 100 --min-length 12 --max-length 15
+```
+
+Only candidates with predicted MIC **at or below 64 μg/mL** enter the ranking. Use `--max-mic` to change the cutoff. If too few pass, generation continues up to `--max-proposals`; the cutoff is never relaxed.
+
 | Option | Default | Principle and role | Accepted values | Effect of adjustment |
 |---|---|---|---|---|
-| `--model MODEL` | `FinalModel` | Loads the generator from the model bundle. | / | / |
-| `--count N` | `100` | Returns the top N eligible candidates in descending order of `R_t`. | Integer, `N ≥ 1`, no greater than `max-proposals`. | / |
-| `--pool-multiplier N` | `3` | Sets the target eligible pool to `count × N`, then selects `count` candidates. | Integer, `N ≥ 1`; sampling is limited by `max-proposals`. | Higher values broaden the selection pool and usually increase computation. |
-| `--temperature X` | `1.0` | Divides the generator logits by X at each step before converting them to sampling probabilities. | `X > 0`. | Higher values flatten probabilities, usually increasing diversity and randomness, but may also yield more ineligible sequences. Lower values favor high-probability amino acids, concentrating sampling and potentially increasing repetition. `1` retains the original logit scale. |
-| `--top-p X` | `0.95` | At each step, retains the smallest set of tokens whose cumulative probability, in descending order, reaches X, then samples from it. | `0 < X ≤ 1`. | Higher values allow more low-probability choices and usually increase diversity. Lower values concentrate sampling and may increase repetition. |
-| `--details` | Off | Saves expert scores and the composite score `R_t` separately to `details.csv`. | / | / |
+| `--model MODEL` | `FinalModel` | Loads the bundle's generator and ranks candidates by its MIC prediction. | `FinalModel` or a calibrated `.pt`/`scorer.json` path; uncalibrated BaseModel is not accepted. | Changing bundles can change sampling, MIC and ranks; changing only the MIC head primarily changes scoring and selection. |
+| `--count N` | `100` | Returns the N lowest predicted MICs in ascending order. Exact ties are ordered by sequence. | Integer, `N ≥ 1` and `N ≤ max-proposals`. | Higher values return more candidates and proportionally enlarge the target pool, usually increasing runtime; they do not imply higher mean activity. |
+| `--pool-multiplier N` | `3` | Sets the target eligible pool to `count × N` before selecting `count` candidates. | Integer, `N ≥ 1`, subject to `max-proposals`. | Higher values broaden the selection pool and usually increase computation; scores need not improve monotonically. Sampling stops at the target, with possible batch overshoot. |
+| `--max-proposals N` | `20000` | Caps the number of sequences sampled before filtering and deduplication. | Integer, `N ≥ count`. | Higher values allow more attempts when duplicates or rejected sequences are common, potentially increasing runtime. The full budget is not used once the target pool is reached. |
+| `--temperature X` | `1.0` | Divides next-token logits by X before converting them to probabilities. | Finite real number, `X > 0`. | Higher values flatten probabilities, usually increasing diversity and randomness but potentially rejection rates. Lower values favor high-probability residues and can increase repetition. `1` retains the original logit scale. |
+| `--top-p X` | `0.95` | Retains the smallest descending-probability token set whose cumulative probability reaches X, then samples from it. | Real number, `0 < X ≤ 1`. | Higher values admit more low-probability choices and usually increase diversity. Lower values concentrate sampling and can increase repetition. `1` disables probability-tail truncation; length and token constraints still apply. |
+| `--exclude FILE` | Unset | Excludes exact sequences listed in the input file. | FASTA, CSV, TSV or XLSX; tables require `sequence`. | More exclusions reduce the eligible pool and may require a larger sampling budget; similar sequences are not automatically excluded. |
+| `--details` | Off | Saves expert scores and `R_t` to a separate `details.csv`. | Flag; no value required. | Adds output fields without changing sampling, MIC predictions or ranks. |
 
-For example, `--count 100 --pool-multiplier 3` targets 300 eligible unique sequences and returns the highest-scoring 100. If the proposal limit is reached with 100–299 eligible sequences, the best 100 are still returned; fewer than 100 causes an error.
+For example, `--count 100 --pool-multiplier 3` targets 300 eligible unique sequences and returns the 100 lowest predicted MICs. If the proposal limit is reached with 100–299 eligible sequences, the best 100 are still returned; fewer than 100 causes an error.
 
-Temperature and `top-p` jointly control sampling: probabilities are first adjusted by temperature, followed by `top-p` truncation.
+Temperature is applied before top-p truncation. Both control sampling diversity; greater diversity does not establish greater antimicrobial activity, which still requires scoring and experimental confirmation.
 
-**Outputs:** `candidates.csv` (`rank`, `id`, `sequence`, `predicted_mic` in μg/mL), `candidates.fasta` and `run.json`.
+**Outputs:** `candidates.csv` (`rank`, `id`, `sequence`, `predicted_mic` in μg/mL, `R_t`), `candidates.fasta` and `run.json`. Increase `--max-proposals` if too few candidates pass the filters.
 
 For NVIDIA GPUs, install a driver-compatible CUDA build in the Conda environment using the [PyTorch installation instructions](https://pytorch.org/get-started/locally/), then run:
 

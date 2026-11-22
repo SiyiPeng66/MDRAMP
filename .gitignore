@@ -39,7 +39,9 @@ assets/.download.lock
 
 /scripts/
 
-/tests/
+/tests/*
+!/tests/test_generation_length.py
+!/tests/test_generation_mic_gate.py
 
 /MANIFEST.json
 
