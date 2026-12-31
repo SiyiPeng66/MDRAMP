@@ -17,8 +17,7 @@ dist/
 
 # Release artifacts and run outputs are distributed separately.
 assets/shared/
-assets/BaseModel/*.pt
-assets/FinalModel/*.pt
+assets/*/*.pt
 data/public/**/*.npz
 data/public/.feature_cache/
 runs/
@@ -42,6 +41,12 @@ assets/.download.lock
 /tests/*
 !/tests/test_generation_length.py
 !/tests/test_generation_mic_gate.py
+!/tests/test_round_statistics.py
+!/tests/test_paired_auc.py
+!/tests/test_retrospective.py
+!/tests/test_interaction_coverage.py
+!/tests/test_release_arguments.py
+!/tests/test_release_assets.py
 
 /MANIFEST.json
 

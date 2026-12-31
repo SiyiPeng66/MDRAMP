@@ -7,9 +7,10 @@ import tempfile
 import numpy as np
 import pandas as pd
 from src.score.frozen_scorer import FrozenSequenceScorer
+from src.score.reporting import score_semantics
 from src.utils.hash import sha256_file
 
-ARTIFACT_KEYS=('esm_checkpoint','scaler','amp_prior','membrane','target_affinity','mic_checkpoint','target_embeddings','target_embedding_metadata')
+ARTIFACT_KEYS=('esm_checkpoint','scaler','amp_prior','membrane','target_affinity','mic_checkpoint','target_embeddings','target_embedding_metadata','state_manifest','panel_manifest')
 
 def load_candidates(path,id_column='peptide_id',sequence_column='sequence'):
     path=Path(path)
@@ -86,6 +87,8 @@ def main(argv=None):
         temporary=Path(handle.name);result.to_csv(handle,index=False)
     temporary.replace(output)
     manifest={'created_at_utc':datetime.now(timezone.utc).isoformat(),'input_sha256':input_hash,'config_sha256':config_hash,'output_sha256':sha256_file(output),'artifact_sha256':scorer.hashes,'resolved_config':config,'candidate_count':len(frame),'unique_sequences':frame.sequence.nunique(),'arguments':vars(a),'tie_rule':'descending R_t, ascending peptide_id','score_interpretation':'priority signals, not calibrated activity probabilities'}
+    manifest['score_semantics'] = score_semantics('research.predict', exported_columns=result.columns,
+                                                  coverage=scorer.coverage)
     Path(str(output)+'.manifest.json').write_text(json.dumps(manifest,indent=2))
     print(f'Predicted {len(frame)} candidates -> {output}')
 if __name__=='__main__':main()

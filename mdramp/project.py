@@ -34,18 +34,18 @@ def templates(workspace):
       'output':interaction,'epochs':200,'batch-size':32,'learning-rate':.00005,'device':'cpu'},
       [pairs,pair_features,pair_emb,pair_meta,targets,target_meta,scaler,f'{prepared}/interaction_curation_manifest.json'],[interaction]))
     initial=f'{prepared}/initial_peptides.csv'; initial_features=f'{prepared}/initial_features.csv'; initial_emb=f'{prepared}/initial.npz'; initial_meta=f'{prepared}/initial_metadata.csv'
-    pair_predictions=f'{output}/M_R0/init_pairs.csv'; coverage=f'{output}/M_R0/init_coverage.csv'
+    pair_predictions=f'{output}/M_R0/init_pairs.csv'; interaction_summary=f'{output}/M_R0/init_interaction_summary.csv'
     steps.append(stage('initial_interaction_features','src.score.predict_target_affinity',{
       'checkpoint':interaction,'scaler':scaler,'peptide-features':initial_features,'peptide-embeddings':initial_emb,
       'peptide-embedding-metadata':initial_meta,'target-embeddings':targets,'target-embedding-metadata':target_meta,
-      'peptide-id-column':'peptide_id','pair-output':pair_predictions,'aggregate-output':coverage,'device':'cpu'},
-      [interaction,scaler,initial_features,initial_emb,initial_meta,targets,target_meta],[pair_predictions,coverage]))
+      'peptide-id-column':'peptide_id','pair-output':pair_predictions,'aggregate-output':interaction_summary,'device':'cpu'},
+      [interaction,scaler,initial_features,initial_emb,initial_meta,targets,target_meta],[pair_predictions,interaction_summary]))
     means=f'{output}/M_R0/initial_expert_means.csv'; derived=f'{output}/M_R0/initial_features.csv'
     prior=f'{checkpoint}/amp_prior_ensemble.pt'; membrane=f'{checkpoint}/membrane_ensemble.pt'
     item=stage('initial_expert_means','src.score.score_candidates',{
       'candidates':initial,'features':derived,'embeddings':initial_emb,'embedding-metadata':initial_meta,
-      'id-column':'peptide_id','scaler':scaler,'amp-prior':prior,'membrane':membrane,'target-affinity':coverage,'output':means},
-      [initial,initial_emb,initial_meta,scaler,prior,membrane,coverage],[derived,means])
+      'id-column':'peptide_id','scaler':scaler,'amp-prior':prior,'membrane':membrane,'target-affinity':interaction_summary,'output':means},
+      [initial,initial_emb,initial_meta,scaler,prior,membrane,interaction_summary],[derived,means])
     item['args'].append('--experts-only');steps.append(item)
     ledger=f'{prepared}/initial_mic_ledger.csv'; manifest=f'{prepared}/state_R0.json'; mic=f'{output}/M_R0/mic.pt'
     steps.append(stage('initialize_mic','src.train.train_mic_head',{

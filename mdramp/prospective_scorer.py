@@ -51,7 +51,8 @@ class ProspectiveSequenceScorer(FrozenSequenceScorer):
         from src.features.esm3_encoder import ESM3Encoder
         from mdramp.prospective_experts import load_experts
         c=self.config;device=c.get('device','cpu');self.verify_artifacts()
-        self.scaler,self.prior,self.membrane,self.interaction,self.targets,self.target_ids=load_experts(c,self.hashes,device)
+        (self.scaler, self.prior, self.membrane, self.interaction, self.targets,
+         self.target_ids, self.coverage) = load_experts(c, self.hashes, device, return_coverage=True)
         self.mic=JoinedMIC(self.checkpoint).to(device).eval().requires_grad_(False)
         self.encoder=ESM3Encoder(model_name=c.get('esm_model','esm3-sm-open-v1'),device=device,weights_path=c['esm_checkpoint'])
 
@@ -60,7 +61,7 @@ class ProspectiveSequenceScorer(FrozenSequenceScorer):
         import pandas as pd
         from mdramp.prospective_experts import score_experts
         from src.features.physicochemical import compute_descriptors
-        from src.models.gated_integrator import GateParams,integrate_numpy
+        from src.models.gated_integrator import integrate_experts
         if self.encoder is None:self._initialize()
         device=self.config.get('device','cpu')
         vectors=np.stack([self.encoder.encode_sequence(str(i),seq).global_embedding for i,seq in enumerate(sequences)])
@@ -69,13 +70,12 @@ class ProspectiveSequenceScorer(FrozenSequenceScorer):
         pep=torch.as_tensor(vectors,dtype=torch.float32,device=device)
         pc=torch.as_tensor(self.scaler.transform(descriptors.to_numpy(dtype=np.float32)),device=device)
         with torch.inference_mode():
-            evidence=score_experts(pep,pc,self.prior,self.membrane,self.interaction,self.targets,self.target_ids,pair_batch_size=int(self.config.get('pair_batch_size',1024)))
+            evidence=score_experts(pep,pc,self.prior,self.membrane,self.interaction,self.targets,self.target_ids,pair_batch_size=int(self.config.get('pair_batch_size',1024)),coverage=self.coverage)
             means=torch.stack([evidence[key] for key in ['mu_prior','mu_mem','mu_int']],dim=1)
             prediction=self.mic(pep,pc,means);activity=torch.sigmoid(5-prediction)
         values={key:value.detach().cpu().numpy() if torch.is_tensor(value) else value for key,value in evidence.items()}
-        integration=integrate_numpy(values['mu_prior'],values['mu_mem'],values['mu_int'],GateParams(.5,10.,.3),values['sigma_prior'],values['sigma_mem'],values['sigma_int'],1.)
-        frame=pd.DataFrame(dict(sequence=sequences,**values,**integration))
-        for name in ('prior','mem','int'):frame['S_'+name]=np.clip(frame['mu_'+name]-frame['sigma_'+name],0,1)
+        values.update(integrate_experts(values))
+        frame=pd.DataFrame(dict(sequence=sequences,**values))
         frame['predicted_adjusted_log2_mic']=prediction.cpu().numpy();frame['A_t']=activity.cpu().numpy();frame['R_t']=frame.p_cons*frame.A_t
         if not np.isfinite(frame.select_dtypes(include='number').to_numpy()).all() or not frame.R_t.between(0,1).all():raise ValueError('Nonfinite prospective score')
         frame['target_semantics']=SEMANTICS;frame['target_divisor']=10.;frame['historical_reproduction']=False;frame['state_id']=self.checkpoint['state_id']

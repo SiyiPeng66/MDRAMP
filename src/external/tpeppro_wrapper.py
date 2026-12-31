@@ -36,7 +36,7 @@ def aggregate_pair_frame(
     attention_noisy_or_weight: float,
 ) -> pd.DataFrame:
     if top_k != 5:
-        raise ValueError("Paper mode fixes sparse interaction aggregation at top_k=5")
+        raise ValueError("Legacy interaction aggregation requires top_k=5")
     if not 0.0 <= attention_noisy_or_weight <= 1.0:
         raise ValueError("attention_noisy_or_weight must be in [0, 1]")
     validate_pair_scores(pair_scores)
@@ -50,13 +50,13 @@ def aggregate_pair_frame(
         )
         weights = np.exp(attention_logits - np.max(attention_logits))
         attention = float(np.sum((weights / weights.sum()) * top))
-        coverage = noisy_or(top)
+        noisy_or_score = noisy_or(top)
         rows.append(
             {
                 "peptide_id": peptide_id,
-                "S_aff": attention_noisy_or_weight * attention + (1.0 - attention_noisy_or_weight) * coverage,
+                "S_aff": attention_noisy_or_weight * attention + (1.0 - attention_noisy_or_weight) * noisy_or_score,
                 "attention_top5": attention,
-                "noisy_or": coverage,
+                "noisy_or": noisy_or_score,
                 "aggregation_coefficient": attention_noisy_or_weight,
                 "top_target_id": sorted_group.iloc[0]["target_id"],
                 "top_target_score": float(sorted_group.iloc[0]["s_aff_pair"]),

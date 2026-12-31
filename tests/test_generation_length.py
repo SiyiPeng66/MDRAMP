@@ -24,7 +24,7 @@ class ForcedTokens(torch.nn.Module):
     (["--min-length", "17", "--max-length", "17"], (17, 17)),
 ])
 def test_length_at_both_decoding_boundaries(args, expected, prefer_stop):
-    cfg = parser().parse_args(["generate", *args])
+    cfg = parser().parse_args(["generate", "--model", "fixture.json", *args])
     peptides = draw(ForcedTokens(prefer_stop), 3, "cpu", 2, .9, 1.,
                     min_length=cfg.min_length, max_length=cfg.max_length)
     assert [len(s) for s in peptides] == [expected[0 if prefer_stop else 1]] * 3

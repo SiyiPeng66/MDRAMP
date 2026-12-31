@@ -1,4 +1,4 @@
-"""Score candidates with the frozen paper Expert ensembles and MIC head."""
+"""Integrate frozen scores, using DEG162 coverage when present in the summary."""
 from __future__ import annotations
 
 import argparse
@@ -12,8 +12,9 @@ from src.features.physicochemical import add_physicochemical_features, feature_c
 from src.features.scaler import StateFeatureScaler
 from src.models.ensemble import ExpertEnsemble
 from src.models.expert_modules import FeaturewiseGatedMembraneExpert, PaperAMPPriorExpert
-from src.models.gated_integrator import GateParams, integrate_numpy
+from src.models.gated_integrator import GateParams, integrate_experts
 from src.models.mic_regressor import MICRegressionHead, activity_priority
+from src.score.interaction_coverage import has_coverage_summary
 from src.train.train_utils import require_file
 
 
@@ -33,6 +34,17 @@ def load_ensemble(path: str, expected: str) -> tuple[ExpertEnsemble, dict]:
     return model, meta
 
 
+def interaction_columns(affinity: pd.DataFrame) -> list[str]:
+    """Validate the aggregate export before joining it to the other branches."""
+    columns = ["peptide_id", "S_int_mean", "S_int_std", "top_target_id", "top_target_score"]
+    missing = set(columns) - set(affinity)
+    if missing:
+        raise ValueError(f"Interaction scores missing {sorted(missing)}")
+    if has_coverage_summary(affinity):
+        columns.append("N_int")
+    return columns
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidates", default="outputs/processed/private_R0.csv")
@@ -44,7 +56,8 @@ def main() -> None:
     parser.add_argument("--sequence-column", default="sequence")
     parser.add_argument("--amp-prior", required=True)
     parser.add_argument("--membrane", required=True)
-    parser.add_argument("--target-affinity", required=True)
+    parser.add_argument("--target-affinity", required=True,
+                        help="Aggregate CSV from score interaction, including original means for MIC")
     parser.add_argument("--mic-checkpoint")
     parser.add_argument("--experts-only", action="store_true", help="Export frozen expert means for initial MIC training; no deployment score")
     parser.add_argument("--output", default="outputs/scores/candidate_scores.csv")
@@ -76,23 +89,16 @@ def main() -> None:
     mem_mean, mem_std = mem_output["mean"].cpu().numpy(), mem_output["std"].cpu().numpy()
 
     affinity = pd.read_csv(require_file(args.target_affinity))
-    required = {"peptide_id", "S_int_mean", "S_int_std", "top_target_id", "top_target_score"}
-    if not required.issubset(affinity): raise ValueError(f"Interaction scores missing {sorted(required - set(affinity))}")
-    merged = frame[[args.id_column, args.sequence_column]].merge(affinity[list(required)], left_on=args.id_column, right_on="peptide_id", validate="one_to_one")
+    required = interaction_columns(affinity)
+    merged = frame[[args.id_column, args.sequence_column]].merge(affinity[required], left_on=args.id_column, right_on="peptide_id", validate="one_to_one")
     if len(merged) != len(frame): raise ValueError("Interaction scores do not cover every candidate")
-    integrated = integrate_numpy(
-        prior_mean, mem_mean, merged["S_int_mean"].to_numpy(),
-        GateParams(args.tau, args.gamma, args.lambda_syn), prior_std, mem_std,
-        merged["S_int_std"].to_numpy(), args.kappa,
-    )
     output = merged[[args.id_column, args.sequence_column, "top_target_id", "top_target_score"]].copy()
-    output["mu_prior"], output["sigma_prior"] = prior_mean, prior_std
-    output["mu_mem"], output["sigma_mem"] = mem_mean, mem_std
-    output["mu_int"], output["sigma_int"] = merged["S_int_mean"], merged["S_int_std"]
-    output["S_prior"] = np.clip(prior_mean - args.kappa * prior_std, 0, 1)
-    output["S_mem"] = np.clip(mem_mean - args.kappa * mem_std, 0, 1)
-    output["S_int"] = np.clip(merged["S_int_mean"] - args.kappa * merged["S_int_std"], 0, 1)
-    for key, value in integrated.items(): output[key] = value
+    evidence = dict(mu_prior=prior_mean, sigma_prior=prior_std, mu_mem=mem_mean, sigma_mem=mem_std,
+                    mu_int=merged["S_int_mean"].to_numpy(), sigma_int=merged["S_int_std"].to_numpy())
+    if "N_int" in merged:
+        evidence["N_int"] = merged["N_int"].to_numpy()
+    integrated = integrate_experts(evidence, GateParams(args.tau, args.gamma, args.lambda_syn), args.kappa)
+    for key, value in {**evidence, **integrated}.items(): output[key] = value
     if args.experts_only:
         output = output.rename(columns={args.id_column: "peptide_id"})
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)

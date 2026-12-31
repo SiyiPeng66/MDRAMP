@@ -7,7 +7,7 @@ name = "mdramp"
 version = "0.3.0"
 description = "V6 antimicrobial peptide discovery workflow"
 requires-python = ">=3.12"
-dependencies = ["numpy", "pandas", "torch", "scikit-learn", "biopython", "pyyaml", "openpyxl>=3.1.5"]
+dependencies = ["numpy", "pandas", "torch", "scipy", "scikit-learn", "biopython", "pyyaml", "openpyxl>=3.1.5"]
 
 [project.optional-dependencies]
 test = ["pytest"]

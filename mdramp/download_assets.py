@@ -1,4 +1,4 @@
-"""Pinned, verified first-run downloads; complete installations work offline."""
+"""Pinned downloads for shared dependencies only."""
 import hashlib
 import json
 import os
@@ -34,7 +34,7 @@ def fetch(repo, revision, name):
 
 
 def ensure_assets(root, paths=None):
-    """Never replace existing model pointers or custom calibrated bundles."""
+    """Only files under shared/ may be downloaded."""
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(MANIFEST.read_text())
@@ -42,17 +42,15 @@ def ensure_assets(root, paths=None):
     esm_root = (root / "shared/esm3").resolve()
     need_esm = requested is None or any(p.is_relative_to(esm_root) for p in requested)
     with FileLock(str(root / '.download.lock')):
-        for group, destination in [('models', root), ('esm3', root / 'shared/esm3')]:
+        for group, destination in [('shared', root), ('esm3', root / 'shared/esm3')]:
             spec = manifest[group]
             for name, expected in spec['files'].items():
                 target = destination / name
+                if not target.resolve().is_relative_to((root / "shared").resolve()):
+                    raise ValueError(f'Unexpected path outside shared dependencies: {name}')
                 if requested is not None and target.resolve() not in requested and not (group == 'esm3' and need_esm):
                     continue
-                # Calibration promotion changes only the registry pointer.
-                mutable = group == 'models' and name == 'models.json'
                 if target.is_file():
-                    if mutable:
-                        continue
                     if target.stat().st_size == expected['size'] and digest(target) == expected['sha256']:
                         continue
                     raise ValueError(f'Asset checksum mismatch: {target}. Move this file aside and retry to download the pinned original.')

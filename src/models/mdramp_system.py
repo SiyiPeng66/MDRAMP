@@ -52,7 +52,7 @@ class MDRAMPSystem(torch.nn.Module):
         S_aff: torch.Tensor,
         predicted_log2_mic: torch.Tensor,
     ) -> dict[str, torch.Tensor]:
-        """Return the paper's separated evidence and deployed priority scores."""
+        """Return component evidence and priority scores for this configuration."""
 
         components = self.score_components(peptide_features, S_aff)
         activity = torch.sigmoid(5.0 - predicted_log2_mic)

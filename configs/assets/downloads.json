@@ -1,72 +1,8 @@
 {
-  "models": {
+  "shared": {
     "repo_id": "BillyLiang/MDRAMP",
     "revision": "77ac0e6e38b4afcf133b83c4ddf27c02af94c217",
     "files": {
-      "BaseModel/generator.pt": {
-        "size": 12810939,
-        "sha256": "df4cb1d5afda4538f058025191e572768c2c0b34c190000a37d7ae92bfc8781d"
-      },
-      "BaseModel/manifest.json": {
-        "size": 1019,
-        "sha256": "d14d4c6c437dbf4abf10edecc208cd102e102b579db3497ef617c6f600900116"
-      },
-      "BaseModel/scorer.json": {
-        "size": 473,
-        "sha256": "23c4491871ff4e728065ccc00121d6531fd4afc6709c6c88ec0709c6a7cbc681"
-      },
-      "FinalModel/amp_prior.pt": {
-        "size": 606016893,
-        "sha256": "cf07180a751d3950462250a9f791aaad038661e826ef23f6164b6528de6eee67"
-      },
-      "FinalModel/generator.pt": {
-        "size": 12811131,
-        "sha256": "324dfdcf4172b18b3a86bb7d970cd58c7f7054a506945784e65b459dc8232aeb"
-      },
-      "FinalModel/manifest.json": {
-        "size": 1110,
-        "sha256": "b92b61268014a0fb6826e27000b9a93c8170f89439e07a677d1129cae886eab3"
-      },
-      "FinalModel/model.pt": {
-        "size": 133513,
-        "sha256": "505a2cbe9f1ea920f52ffe4ccc1ab117df4df15d0011bd101b4ac7c81807e660"
-      },
-      "FinalModel/panel_manifest.json": {
-        "size": 3639,
-        "sha256": "2f0b4276c5cd7c23f9b0f54c25a3a08d895d0c948317b1b47f9f4f09b7b2668a"
-      },
-      "FinalModel/scorer.json": {
-        "size": 527,
-        "sha256": "7191067fb32559c95dec449ded3ed919e7aaf52e16832a1f04e37c595d0377d1"
-      },
-      "FinalModel/target_affinity.pt": {
-        "size": 25311907,
-        "sha256": "b278b7e27e36ab39c337d6b457710d887b219a66719be738a77c4c16e1958787"
-      },
-      "FinalModel/target_embedding_metadata.csv": {
-        "size": 76783,
-        "sha256": "ba32437e50edb9dec04f601964328f31d4181bd732e7a9c4e24bbe23fc89fe87"
-      },
-      "FinalModel/target_embeddings.npz": {
-        "size": 923375,
-        "sha256": "50951bb7f6985cdb3fc5d6470936476ccf6316b0f2c8bd269336b9f3886bbf69"
-      },
-      "FinalModel/validation.json": {
-        "size": 629,
-        "sha256": "1c21d8de98f8fbec9fcedf3fc005504b50fa4239556eafd65fd8d2b03fe47e62"
-      },
-      "README.md": {
-        "size": 2989,
-        "sha256": "ffc57142d791e141ff7974db06ace1e4fea01b04e10c9d9c3d1a9c54d0a3cd0c"
-      },
-      "external_assets.json": {
-        "size": 266,
-        "sha256": "0a380ef9f1346e5b2b7c604c0c336899da7169b573127b8781683fff3f712002"
-      },
-      "models.json": {
-        "size": 107,
-        "sha256": "901938bf92765ddd7debe9c76c77286fa083ceb136a851a8134dabf4d5bf25fc"
-      },
       "shared/amp_prior.pt": {
         "size": 606016637,
         "sha256": "ed7b6edd560c32d4748883a925ab9d87c5c02835a1550d8b02efc12fb9277f5e"
@@ -94,10 +30,6 @@
       "shared/target_embeddings.npz": {
         "size": 3533088,
         "sha256": "0973848d9ea1b8dce9aad11f239b038ba35021b8f66926495ed20639c9ed3773"
-      },
-      "checksums.json": {
-        "size": 3159,
-        "sha256": "1d1b7bc37daa1e5ca2c8973543a62a88a74aa3027d2d3b3275fa5d0cce781f0d"
       }
     }
   },

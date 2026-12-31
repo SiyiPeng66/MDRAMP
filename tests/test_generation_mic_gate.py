@@ -9,7 +9,7 @@ from mdramp import release_cli as cli
 def test_inclusive_gate_and_resampling(tmp_path, monkeypatch, budget, success):
     out = tmp_path/'results'
     # First 64 proposals: exactly one passes, although all other scores rank higher.
-    args = cli.parser().parse_args(['generate','--count','2','--pool-multiplier','1',
+    args = cli.parser().parse_args(['generate','--model','fixture.json','--count','2','--pool-multiplier','1',
         '--max-proposals',str(budget),'--output-dir',str(out),'--details'])
     gen = tmp_path/'generator.pt'
     gen.touch()

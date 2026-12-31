@@ -1,4 +1,4 @@
-"""Predict five-member pair evidence and aggregate interaction coverage."""
+"""Report pair predictions, original ensemble summaries and DEG162 coverage."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +13,17 @@ from src.features.physicochemical import feature_columns
 from src.features.scaler import StateFeatureScaler
 from src.models.ensemble import ExpertEnsemble
 from src.models.expert_modules import ProjectedPairAffinityExpert
+from src.score.interaction_coverage import aggregate_coverage, use_coverage
 from src.train.train_utils import require_file
+
+
+def validate_panel_indices(metadata: pd.DataFrame, embedding_count: int) -> None:
+    """Reject indices that would alias another protein when converted to int."""
+    index = metadata["global_index"].to_numpy(dtype=float)
+    if (not np.isfinite(index).all() or np.any(index != np.floor(index))
+            or np.any(index < 0) or np.any(index >= embedding_count)
+            or len(np.unique(index)) != len(index) or metadata["record_id"].astype(str).duplicated().any()):
+        raise ValueError("DEG162 requires a unique valid embedding index and ID per protein")
 
 
 def main() -> None:
@@ -27,11 +37,17 @@ def main() -> None:
     parser.add_argument("--target-embedding-metadata", required=True)
     parser.add_argument("--peptide-id-column", default="private_record_id")
     parser.add_argument("--target-limit", type=int)
-    parser.add_argument("--pair-output", default="outputs/teacher_scores/model_pair_affinity.csv")
-    parser.add_argument("--aggregate-output", default="outputs/teacher_scores/model_aggregated_affinity.csv")
+    parser.add_argument("--interaction-mode", choices=("auto", "coverage", "legacy"), default="auto",
+                        help="Auto adds coverage for DEG162. Coverage requires the complete panel.")
+    parser.add_argument("--pair-output", default="outputs/teacher_scores/model_pair_affinity.csv",
+                        help="Pair-level predictions")
+    parser.add_argument("--aggregate-output", default="outputs/teacher_scores/model_aggregated_affinity.csv",
+                        help="Original summaries for MIC plus N_int, C_int and S_int for DEG162")
     parser.add_argument("--aggregation-coefficient", type=float, default=0.8)
     parser.add_argument("--device", default="cpu")
     args = parser.parse_args()
+    if args.target_limit is not None and args.target_limit < 1:
+        parser.error("--target-limit must be positive")
 
     ckpt = torch.load(require_file(args.checkpoint), map_location="cpu")
     meta = ckpt["metadata"]
@@ -46,6 +62,11 @@ def main() -> None:
     peptide_store = EmbeddingStore.load(args.peptide_embeddings, args.peptide_embedding_metadata)
     target_store = EmbeddingStore.load(args.target_embeddings, args.target_embedding_metadata)
     target_meta = target_store.metadata.head(args.target_limit) if args.target_limit else target_store.metadata
+    coverage = use_coverage(target_meta, args.interaction_mode)
+    if coverage:
+        if len(model.seeds) != 5 or len(set(model.seeds)) != 5:
+            raise ValueError("Coverage requires five independently seeded interaction members")
+        validate_panel_indices(target_store.metadata, len(target_store.global_embeddings))
     pc_cols = feature_columns(peptides)
     scaler = StateFeatureScaler.load(args.scaler)
     if scaler.columns != pc_cols: raise ValueError("Scoring descriptors do not match the frozen scaler")
@@ -67,6 +88,7 @@ def main() -> None:
                 record.update({f"attention_{i}": float(score) for i, score in enumerate(attention)})
                 rows.append(record)
     pair_df = pd.DataFrame(rows)
+    panel_scores = aggregate_coverage(pair_df, target_meta) if coverage else None
     aggregate_members = []
     for i in range(len(model.members)):
         member_frame = pair_df[["peptide_id", "target_id", f"member_{i}", f"attention_{i}"]].rename(columns={f"member_{i}": "s_aff_pair", f"attention_{i}": "attention_logit"})
@@ -79,7 +101,10 @@ def main() -> None:
     result["top_target_id"] = best["target_id"]
     result["top_target_score"] = best["s_aff_pair"]
     result = result.reset_index()
+    if panel_scores is not None:
+        result = result.merge(panel_scores, on="peptide_id", validate="one_to_one")
     Path(args.pair_output).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.aggregate_output).parent.mkdir(parents=True, exist_ok=True)
     pair_df.to_csv(args.pair_output, index=False)
     result.to_csv(args.aggregate_output, index=False)
 

@@ -77,6 +77,8 @@ COMMANDS = {
  'select safety': ('src.selection.r5_safety', []),
  'select pareto': ('src.selection.pareto', []),
  'analyze contributions': ('src.score.contribution_analysis', []),
+ 'analyze coverage': ('src.score.interaction_coverage', []),
+ 'analyze retrospective': ('src.score.retrospective', []),
  'state': ('src.loop.model_state', []),
  'status public': ('mdramp.public_status', []),
  'workflow': ('src.workflow.run', []),

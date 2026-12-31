@@ -9,12 +9,15 @@ import numpy as np
 import pandas as pd
 
 from src.models.gated_integrator import GateParams, integrate_numpy
+from src.score.interaction_coverage import has_coverage_summary
 
 
 def contribution_table(scores_csv: Path, output_csv: Path, params: GateParams, validation_scores: Path) -> pd.DataFrame:
     df = pd.read_csv(scores_csv)
     base = df["p_cons"].to_numpy()
     validation = pd.read_csv(validation_scores)
+    if has_coverage_summary(df) != has_coverage_summary(validation):
+        raise ValueError("Scores and validation must use the same interaction definition")
     baselines = {
         "prior": float(validation["S_prior"].mean()),
         "membrane": float(validation["S_mem"].mean()),

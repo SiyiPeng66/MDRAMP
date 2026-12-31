@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import pandas as pd
 from src.utils.hash import sha256_file
+from src.score.interaction_coverage import coverage_counts, use_coverage
 
 
 class FrozenSequenceScorer:
@@ -90,6 +91,8 @@ class FrozenSequenceScorer:
         store = EmbeddingStore.load(c['target_embeddings'],c['target_embedding_metadata'])
         try:
             frame = store.metadata
+            # A frozen R0–R3 bundle retains its original gate unless explicitly reanalysed.
+            self.coverage = use_coverage(frame, c.get("interaction_mode", "legacy"))
             if not {'record_id','global_index','sequence'}.issubset(frame): raise ValueError('Panel metadata requires target sequence provenance')
             index = pd.to_numeric(frame.global_index,errors='raise').to_numpy()
             if (len(frame)<5 or frame.record_id.isna().any() or frame.record_id.astype(str).duplicated().any() or
@@ -170,7 +173,7 @@ class FrozenSequenceScorer:
         import torch
         import numpy as np
         from src.features.physicochemical import compute_descriptors
-        from src.models.gated_integrator import GateParams, integrate_numpy
+        from src.models.gated_integrator import GateParams, integrate_experts
         from src.models.mic_regressor import activity_priority
         if self.encoder is None: self._initialize()
         c=self.config; device=c.get('device','cpu'); chunk=int(c.get('pair_batch_size',1024))
@@ -182,7 +185,7 @@ class FrozenSequenceScorer:
         pep=torch.as_tensor(embeddings,device=device)
         with torch.inference_mode():
             prior=self.prior(torch.cat([pep,pc],1)); membrane=self.membrane(pep,pc)
-            all_members=[]; best_ids=[]; best_scores=[]
+            all_members=[]; best_ids=[]; best_scores=[]; panel_pairs=[]
             coefficient=float(c.get('aggregation_coefficient',.8))
             if not 0<=coefficient<=1: raise ValueError('Invalid interaction coefficient')
             for i in range(len(sequences)):
@@ -195,7 +198,10 @@ class FrozenSequenceScorer:
                     logits=torch.cat(logits); probabilities=logits.sigmoid();pair_means.append(probabilities)
                     top=logits.topk(5).values; q=top.sigmoid()
                     member_values.append(coefficient*(top.softmax(0)*q).sum()+(1-coefficient)*(1-(1-q).prod()))
-                mean=torch.stack(pair_means).mean(0); index=mean.argmax().item()
+                probabilities = torch.stack(pair_means)
+                if self.coverage:
+                    panel_pairs.append(probabilities.T)
+                mean=probabilities.mean(0); index=mean.argmax().item()
                 best_ids.append(self.target_ids[index]);best_scores.append(mean[index].item())
                 all_members.append(torch.stack(member_values))
             members=torch.stack(all_members,1); interaction_mean=members.mean(0);interaction_std=members.std(0,unbiased=True)
@@ -204,10 +210,13 @@ class FrozenSequenceScorer:
         array=lambda x:x.detach().cpu().numpy()
         pm,ps,mm,ms,im,ist=map(array,(prior['mean'],prior['std'],membrane['mean'],membrane['std'],interaction_mean,interaction_std))
         kappa=float(c.get('kappa',1.))
-        integration=integrate_numpy(pm,mm,im,GateParams(c.get('tau',.5),c.get('gamma',10.),c.get('lambda_syn',.3)),ps,ms,ist,kappa)
-        scores=pd.DataFrame(dict(sequence=sequences,mu_prior=pm,sigma_prior=ps,mu_mem=mm,sigma_mem=ms,mu_int=im,sigma_int=ist,
-            S_prior=np.clip(pm-kappa*ps,0,1),S_mem=np.clip(mm-kappa*ms,0,1),S_int=np.clip(im-kappa*ist,0,1),
-            predicted_log2_mic=array(prediction),A_t=array(activity),top_target_id=best_ids,top_target_score=best_scores,**integration))
+        evidence = dict(mu_prior=pm,sigma_prior=ps,mu_mem=mm,sigma_mem=ms,mu_int=im,sigma_int=ist)
+        if self.coverage:
+            evidence["N_int"] = coverage_counts(torch.stack(panel_pairs).cpu().numpy())
+        params = GateParams(c.get('tau',.5), c.get('gamma',10.), c.get('lambda_syn',.3))
+        evidence.update(integrate_experts(evidence, params, kappa))
+        scores=pd.DataFrame(dict(sequence=sequences,**evidence,
+            predicted_log2_mic=array(prediction),A_t=array(activity),top_target_id=best_ids,top_target_score=best_scores))
         scores['R_t']=scores.p_cons*scores.A_t
         if not np.isfinite(scores.select_dtypes(include='number').to_numpy()).all() or not scores.R_t.between(0,1).all(): raise ValueError('Invalid scoring output')
         self.details.update({row['sequence']:row for row in scores.to_dict('records')})

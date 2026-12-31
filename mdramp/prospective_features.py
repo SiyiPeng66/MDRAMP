@@ -11,7 +11,7 @@ import pandas as pd
 import torch
 from src.features.embedding_store import EmbeddingStore
 from src.utils.hash import sha256_file
-from src.models.gated_integrator import GateParams, integrate_numpy
+from src.models.gated_integrator import integrate_experts
 from mdramp.prospective_experts import KEYS,load_experts,score_experts
 
 
@@ -52,12 +52,14 @@ def main():
     a=p.parse_args()
     if min(a.batch_size,a.pair_batch_size)<1:raise ValueError('Batch sizes must be positive')
     path=Path(a.scorer_config).absolute();config=json.loads(path.read_text())
+    mode = config.get('interaction_mode', 'auto')
     config={k:str(Path(config[k]) if Path(config[k]).is_absolute() else path.parent/config[k]) for k in KEYS}
     frozen={k:sha256_file(v) for k,v in config.items()}
     inputs={str(Path(v).absolute()):sha256_file(v) for v in (a.scorer_config,a.features,a.embeddings,a.embedding_metadata,a.embedding_provenance,__file__,str(Path(__file__).with_name('prospective_experts.py')))}
     out=Path(a.output_dir).absolute()
     if out.exists():raise ValueError('Output exists')
-    scaler,prior,membrane,interaction,targets,ids=load_experts(config,frozen,a.device)
+    scaler,prior,membrane,interaction,targets,ids,coverage=load_experts(
+        {**config, 'interaction_mode': mode}, frozen, a.device, return_coverage=True)
     frame=pd.read_csv(a.features)
     if not {'sequence',a.id_column,*scaler.columns}.issubset(frame):raise ValueError('Missing sequence, identifiers or descriptors')
     if frame.empty or frame[a.id_column].isna().any() or frame[a.id_column].duplicated().any() or frame.sequence.duplicated().any():raise ValueError('Unique nonempty input required')
@@ -70,10 +72,10 @@ def main():
     finally:store.npz.close()
     rows=[]
     for start in range(0,len(frame),a.batch_size):
-        result=score_experts(torch.tensor(pep[start:start+a.batch_size],device=a.device),torch.tensor(pc[start:start+a.batch_size],device=a.device),prior,membrane,interaction,targets,ids,a.pair_batch_size)
+        result=score_experts(torch.tensor(pep[start:start+a.batch_size],device=a.device),torch.tensor(pc[start:start+a.batch_size],device=a.device),prior,membrane,interaction,targets,ids,a.pair_batch_size,coverage=coverage)
         result={k:v.cpu().numpy() if torch.is_tensor(v) else v for k,v in result.items()};batch=frame.iloc[start:start+a.batch_size]
         result.update(peptide_id=batch[a.id_column].astype(str).tolist(),sequence=batch.sequence.tolist())
-        result.update(integrate_numpy(result['mu_prior'],result['mu_mem'],result['mu_int'],GateParams(.5,10.,.3),result['sigma_prior'],result['sigma_mem'],result['sigma_int'],1.))
+        result.update(integrate_experts(result, include_legacy_scores=False))
         rows.extend(pd.DataFrame(result).to_dict('records'));print(f'expert means {min(start+a.batch_size,len(frame))}/{len(frame)}',flush=True)
     output=pd.DataFrame(rows)
     if not np.isfinite(output.select_dtypes(include='number').to_numpy()).all():raise ValueError('Nonfinite expert output')
@@ -86,6 +88,8 @@ def main():
             output.to_csv(staging/'expert_means.csv',index=False)
             if any(sha256_file(v)!=frozen[k] for k,v in config.items()) or any(sha256_file(v)!=h for v,h in inputs.items()):raise ValueError('Input changed during expert scoring')
             manifest={'schema_version':1,'purpose':'new_prospective_frozen_expert_features','historical_reproduction':False,'record_count':len(output),'output_sha256':sha256_file(staging/'expert_means.csv'),'frozen_artifact_sha256':frozen,'input_sha256':inputs,'expert_means_order':['mu_prior','mu_mem','mu_int'],'no_mic_model_used':True}
+            manifest['interaction_mode'] = 'coverage' if coverage else 'legacy'
+            manifest['panel_coverage_reported'] = coverage
             (staging/'manifest.json').write_text(json.dumps(manifest,indent=2));os.rename(staging,out)
         finally:
             if staging.exists():shutil.rmtree(staging)

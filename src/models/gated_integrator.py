@@ -1,4 +1,4 @@
-"""Manuscript-faithful gated evidence integration."""
+"""Gated evidence integration for the supplied expert scores."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import torch
+
+from src.score.interaction_coverage import coverage_fields
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,7 @@ def integrate_numpy(
     aff_std: np.ndarray | None = None,
     kappa: float = 1.0,
 ) -> dict[str, np.ndarray]:
+    """Apply the gate. aff_std is only for the legacy local interaction score."""
     S_prior = np.asarray(S_prior, dtype=np.float64)
     S_mem = np.asarray(S_mem, dtype=np.float64)
     S_aff = np.asarray(S_aff, dtype=np.float64)
@@ -48,6 +51,27 @@ def integrate_numpy(
     }
 
 
+def integrate_experts(
+    evidence: dict,
+    params: GateParams = GateParams(),
+    kappa: float = 1.0,
+    *,
+    include_legacy_scores: bool = True,
+) -> dict[str, np.ndarray]:
+    """Apply §7 to DEG162 counts, retaining compatibility with local summaries."""
+    prior = np.clip(np.asarray(evidence["mu_prior"], dtype=float) - kappa * evidence["sigma_prior"], 0, 1)
+    membrane = np.clip(np.asarray(evidence["mu_mem"], dtype=float) - kappa * evidence["sigma_mem"], 0, 1)
+    if "N_int" in evidence:
+        interaction = coverage_fields(evidence["N_int"])
+    else:
+        mean = np.asarray(evidence["mu_int"], dtype=float)
+        interaction = {"S_int": np.clip(mean - kappa * evidence["sigma_int"], 0, 1)}
+    gate = integrate_numpy(prior, membrane, interaction["S_int"], params)
+    if "N_int" not in evidence and not include_legacy_scores:
+        return gate
+    return {"S_prior": prior, "S_mem": membrane, **interaction, **gate}
+
+
 class GatedIntegrator(torch.nn.Module):
     def __init__(self, tau: float = 0.5, gamma: float = 10.0, lambda_syn: float = 0.3):
         super().__init__()
@@ -65,6 +89,7 @@ class GatedIntegrator(torch.nn.Module):
         aff_std: torch.Tensor | None = None,
         kappa: float = 1.0,
     ) -> dict[str, torch.Tensor]:
+        """Use coverage directly as S_aff. Only legacy local scores take aff_std."""
         if prior_std is not None:
             S_prior = torch.clamp(S_prior - kappa * prior_std, 0.0, 1.0)
         if mem_std is not None:

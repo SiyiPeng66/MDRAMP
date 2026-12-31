@@ -63,7 +63,7 @@ def train_head(x, best, starting_model, args):
 
 
 def run(args):
-    from mdramp.release_assets import resolve_model, promote_final
+    from mdramp.release_assets import resolve_model
     from mdramp.release_runtime import load_runtime
     if min(args.epochs,args.batch_size,args.threads)<1 or args.learning_rate<=0 or not math.isfinite(args.learning_rate):
         raise ValueError('Positive finite learning rate, epochs, batch size and threads required')
@@ -126,6 +126,8 @@ def run(args):
         config.update(mic_checkpoint='model.pt',scorer_kind='preference_mic_head',device='cpu',
                       generator=os.path.relpath(Path(bundle['generator']).absolute(),destination),
                       pair_batch_size=runtime.config.get('pair_batch_size',128))
+        if 'interaction_mode' in runtime.config:
+            config['interaction_mode'] = runtime.config['interaction_mode']
         (out/'scorer.json').write_text(json.dumps(config,indent=2))
         if sha(args.input)!=source_hash:raise ValueError('Experimental input changed during calibration')
         for key,digest in frozen.items():
@@ -135,9 +137,10 @@ def run(args):
                 'unique_sequences':len(best),'source_observations':len(observations),'settings':settings,
                 'initialized_mic_head':runtime.model is None,'saved_model_reload_equal':True,
                 'frozen_artifact_sha256':frozen,'implementation_sha256':sha(__file__),
-                'prediction_semantics':'user-adjusted best-MIC prediction; not experimental confirmation',
+                'prediction_semantics':'User-adjusted best-MIC prediction. No experimental confirmation.',
+                'historical_reproduction':False,'validation_performed':False,
+                'observation_scope':'supplied_input_only',
                 'output_sha256':{p.name:sha(p) for p in out.iterdir() if p.is_file()}}
         (out/'manifest.json').write_text(json.dumps(record,indent=2))
-    if args.update_final:promote_final(destination/'scorer.json')
     print(f'Calibrated {len(best)} peptides. Results: {destination}')
     return destination
